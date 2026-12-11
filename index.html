@@ -1,0 +1,1301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support Handoff Doctor - AamirTechs</title>
+<style>
+:root{--navy:#0b1f3a;--gold:#d4a72c;--bg:#f6f8fb;--ink:#1c2733;--muted:#5b6b7c;--line:#d9e1ea}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--navy);color:#fff;padding:28px 20px;border-bottom:4px solid var(--gold)}
+header .wrap{max-width:880px;margin:0 auto}
+header h1{margin:0 0 6px;font-size:1.6rem}
+header p{margin:0;color:#c8d4e4}
+main{max-width:880px;margin:24px auto;padding:0 20px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;box-shadow:0 1px 3px rgba(11,31,58,.08)}
+label{display:block;font-weight:600;margin:14px 0 6px}
+.card>label:first-child{margin-top:0}
+textarea{width:100%;min-height:180px;padding:10px;border:1px solid var(--line);border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85rem}
+input[type=text],input[type=number],select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:.95rem;width:100%}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:4px}
+.grid label{margin:0 0 6px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+button{background:var(--navy);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:.95rem;cursor:pointer}
+button.alt{background:#fff;color:var(--navy);border:1px solid var(--navy)}
+button.gold{background:var(--gold);color:#0b1f3a;font-weight:600}
+pre{background:#0b1f3a;color:#eef3f9;border-radius:8px;padding:16px;overflow-x:auto;white-space:pre-wrap;word-break:break-word;min-height:60px;font-size:.85rem}
+footer{max-width:880px;margin:0 auto 32px;padding:0 20px;color:var(--muted);font-size:.9rem}
+footer a{color:var(--navy)}
+.hint{color:var(--muted);font-size:.85rem;margin-top:6px;font-weight:400}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Support Handoff Doctor</h1><p>Audit a support ticket transfer log CSV export for excessive transfers, group bounces, reopens after handoff, transfers before a first reply, and missing handoff notes.</p></div></header>
+<main><div class="card">
+<label for="file">Input CSV file</label>
+<input type="file" id="file" accept=".csv,text/csv">
+<label for="input">Or paste the ticket transfer log CSV</label>
+<textarea id="input" spellcheck="false" placeholder="Paste a ticket transfer log CSV here, or load the sample."></textarea>
+<label>Options</label>
+<div class="grid">
+<div><label for="opt-max">Max transfers <span class="hint">(--max-transfers)</span></label><input type="number" id="opt-max" step="any" value="2"></div>
+<div><label for="opt-reopen">Reopen days <span class="hint">(--reopen-days)</span></label><input type="number" id="opt-reopen" step="any" value="7"></div>
+<div><label for="opt-asof">As of date <span class="hint">(--as-of, blank means now)</span></label><input type="text" id="opt-asof" value="2026-11-17" placeholder="2026-11-17"></div>
+<div><label for="opt-format">Output <span class="hint">(--json)</span></label><select id="opt-format"><option value="text">Text</option><option value="json">JSON</option></select></div>
+</div>
+<div class="row"><button class="gold" id="run" type="button">Run check</button><button class="alt" id="sample" type="button">Load sample</button><button class="alt" id="download" type="button">Download report</button></div>
+<label for="out">Report</label>
+<pre id="out">Your report will appear here.</pre>
+</div></main>
+<footer>
+<p>Built by AamirTechs. <a href="https://aamirtechs.github.io/">All tools</a> | <a href="https://github.com/aamirtechs/support-handoff-doctor">Source</a></p>
+<p>Privacy: this tool runs 100% in your browser, nothing is uploaded.</p>
+</footer>
+<script id="core">
+// Pure logic port of support_handoff_doctor.py. No DOM access in this block.
+// Python semantics that differ from JavaScript defaults are mirrored
+// explicitly: str.strip/split whitespace, str.lower and str.casefold,
+// int() and float() parsing (Unicode decimal digits, single
+// underscores between digits, the 4300 digit limit), repr() in error
+// messages, sorted() code point order, round half to even in
+// one-decimal formatting, datetime.fromisoformat plus the strptime
+// fallback formats, and the csv module reader.
+var ND_STARTS = [48, 1632, 1776, 1984, 2406, 2534, 2662, 2790, 2918,
+  3046, 3174, 3302, 3430, 3558, 3664, 3792, 3872, 4160, 4240, 6112,
+  6160, 6470, 6608, 6784, 6800, 6992, 7088, 7232, 7248, 42528, 43216,
+  43264, 43472, 43504, 43600, 44016, 65296, 66720, 68912, 69734,
+  69872, 69942, 70096, 70384, 70736, 70864, 71248, 71360, 71472,
+  71904, 72016, 72784, 73040, 73120, 73552, 92768, 92864, 93008,
+  120782, 120792, 120802, 120812, 120822, 123200, 123632, 124144,
+  125264, 130032];
+var PY_WS_CLASS = "\\t\\n\\v\\f\\r \\u001c-\\u001f\\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+var PY_WS_LEAD = new RegExp("^[" + PY_WS_CLASS + "]+");
+var PY_WS_TAIL = new RegExp("[" + PY_WS_CLASS + "]+$");
+var PY_WS_RUN = new RegExp("[" + PY_WS_CLASS + "]+");
+function pyStrip(s) {
+  return String(s).replace(PY_WS_LEAD, "").replace(PY_WS_TAIL, "");
+}
+// int() strips a smaller whitespace set than str.strip(): the C0
+// separators \x1c to \x1f are not stripped by int().
+var INT_WS_CLASS = "\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
+var INT_WS_LEAD = new RegExp("^[" + INT_WS_CLASS + "]+");
+var INT_WS_TAIL = new RegExp("[" + INT_WS_CLASS + "]+$");
+function pyStripInt(s) {
+  return String(s).replace(INT_WS_LEAD, "").replace(INT_WS_TAIL, "");
+}
+function pySplitWs(s) {
+  return String(s).split(PY_WS_RUN).filter(function (x) { return x !== ""; });
+}
+function pyLower(s) { return String(s).toLowerCase(); }
+function pyCasefold(s) {
+  return String(s)
+    .replace(/ß/g, "ss").replace(/ẞ/g, "ss")
+    .replace(/ﬀ/g, "ff").replace(/ﬁ/g, "fi").replace(/ﬂ/g, "fl")
+    .replace(/ﬃ/g, "ffi").replace(/ﬄ/g, "ffl")
+    .replace(/ﬅ/g, "st").replace(/ﬆ/g, "st")
+    .replace(/ς/g, "σ")
+    .toLowerCase();
+}
+function cmpPy(a, b) {
+  var aa = Array.from(a), bb = Array.from(b);
+  var n = Math.min(aa.length, bb.length);
+  for (var i = 0; i < n; i++) {
+    var x = aa[i].codePointAt(0), y = bb[i].codePointAt(0);
+    if (x !== y) return x < y ? -1 : 1;
+  }
+  return aa.length < bb.length ? -1 : (aa.length > bb.length ? 1 : 0);
+}
+function pySorted(arr) { return arr.slice().sort(cmpPy); }
+function cpLen(s) { return Array.from(s).length; }
+function truncateCp(text, width) {
+  var cps = Array.from(text);
+  if (cps.length <= width) return text;
+  return cps.slice(0, width - 3).join("") + "...";
+}
+function padRightCp(s, w) {
+  s = String(s);
+  var n = cpLen(s);
+  while (n < w) { s += " "; n++; }
+  return s;
+}
+function padLeftCp(s, w) {
+  s = String(s);
+  var n = cpLen(s);
+  while (n < w) { s = " " + s; n++; }
+  return s;
+}
+function isPyPrintable(ch) {
+  if (ch === " ") return true;
+  return !/[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Zs}]/u.test(ch);
+}
+function hexN(cp, n) {
+  var h = cp.toString(16);
+  while (h.length < n) h = "0" + h;
+  return h;
+}
+function pyRepr(s) {
+  s = String(s);
+  var quote = (s.indexOf("'") >= 0 && s.indexOf('"') < 0) ? '"' : "'";
+  var out = quote;
+  var cps = Array.from(s);
+  for (var i = 0; i < cps.length; i++) {
+    var ch = cps[i], cp = ch.codePointAt(0);
+    if (ch === "\\") out += "\\\\";
+    else if (ch === quote) out += "\\" + quote;
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\r") out += "\\r";
+    else if (ch === "\t") out += "\\t";
+    else if (isPyPrintable(ch)) out += ch;
+    else if (cp < 0x100) out += "\\x" + hexN(cp, 2);
+    else if (cp < 0x10000) out += "\\u" + hexN(cp, 4);
+    else out += "\\U" + hexN(cp, 8);
+  }
+  return out + quote;
+}
+function ndValue(cp) {
+  for (var i = 0; i < ND_STARTS.length; i++) {
+    var start = ND_STARTS[i];
+    if (cp < start) return -1;
+    if (cp <= start + 9) return cp - start;
+  }
+  return -1;
+}
+function pyInt(text) {
+  // Mirrors Python int(str): surrounding whitespace is stripped, an
+  // optional sign, then decimal digits (any Unicode Nd digit) with
+  // single underscores allowed between digits. Returns a BigInt, or
+  // null when Python would raise ValueError.
+  if (text === null || text === undefined) return null;
+  var t = pyStripInt(String(text));
+  if (!t) return null;
+  var sign = 1n;
+  if (t[0] === "+" || t[0] === "-") {
+    if (t[0] === "-") sign = -1n;
+    t = t.slice(1);
+  }
+  if (!t) return null;
+  var cps = Array.from(t);
+  var value = 0n, digits = 0, prevDigit = false;
+  for (var i = 0; i < cps.length; i++) {
+    var ch = cps[i];
+    if (ch === "_") {
+      if (!prevDigit) return null;
+      prevDigit = false;
+      continue;
+    }
+    var v = ndValue(ch.codePointAt(0));
+    if (v < 0) return null;
+    value = value * 10n + BigInt(v);
+    digits++;
+    prevDigit = true;
+  }
+  if (!prevDigit || digits === 0) return null;
+  if (digits > 4300) return null;
+  return sign * value;
+}
+// Timestamps. A parsed value is {micro, y, mo, d}: microseconds since
+// the epoch (the UTC instant) plus the wall-clock date as written,
+// which is what strftime("%Y-%m-%d") in the CLI reports.
+function isLeap(y) { return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; }
+var MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+function validDate(y, mo, d) {
+  if (y < 1 || y > 9999 || mo < 1 || mo > 12 || d < 1) return false;
+  var dim = MONTH_DAYS[mo - 1] + (mo === 2 && isLeap(y) ? 1 : 0);
+  return d <= dim;
+}
+function daysFromCivil(y, m, d) {
+  var yy = m <= 2 ? y - 1 : y;
+  var era = Math.floor(yy / 400);
+  var yoe = yy - era * 400;
+  var mp = (m + 9) % 12;
+  var doy = Math.floor((153 * mp + 2) / 5) + d - 1;
+  var doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+function civilFromDays(z) {
+  z += 719468;
+  var era = Math.floor(z / 146097);
+  var doe = z - era * 146097;
+  var yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  var y = yoe + era * 400;
+  var doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  var mp = Math.floor((5 * doy + 2) / 153);
+  var d = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  var mo = mp < 10 ? mp + 3 : mp - 9;
+  return { y: mo <= 2 ? y + 1 : y, mo: mo, d: d };
+}
+function isoWeek1Monday(y) {
+  var jan4 = daysFromCivil(y, 1, 4);
+  var dow = (((jan4 + 3) % 7) + 7) % 7; // Monday = 0; epoch day 0 was a Thursday
+  return jan4 - dow;
+}
+function isoWeeksInYear(y) {
+  var jan1 = daysFromCivil(y, 1, 1);
+  var dow = (((jan1 + 3) % 7) + 7) % 7;
+  return (dow === 3 || (dow === 2 && isLeap(y))) ? 53 : 52;
+}
+function fracMicro(digits) {
+  if (!digits) return 0;
+  return parseInt((digits + "000000").slice(0, 6), 10);
+}
+function makeTs(y, mo, d, h, mi, s, micro, offsetMicro) {
+  var epochMicro = (BigInt(daysFromCivil(y, mo, d)) * 86400n +
+    BigInt(h * 3600 + mi * 60 + s)) * 1000000n +
+    BigInt(micro) - BigInt(offsetMicro || 0);
+  return { micro: epochMicro, y: y, mo: mo, d: d, h: h, mi: mi, s: s,
+    frac: micro, offsetMicro: offsetMicro || 0 };
+}
+function parseIsoOffset(off) {
+  // Python parses the offset as a timedelta: the components are
+  // summed (so +00:60 is one hour) and the total must be strictly
+  // inside one day. A fraction, when present, counts as
+  // microseconds whatever component it follows, except that
+  // CPython drops the fraction when the whole offset is zero.
+  if (off === "") return 0;
+  var m = /^([+-])(\d{2})(?::(\d{2}))?(?::(\d{2}))?(?:[.,](\d+))?$/.exec(off);
+  if (!m) m = /^([+-])(\d{2})(\d{2})?(\d{2})?(?:[.,](\d+))?$/.exec(off);
+  if (!m) return null;
+  var hh = +m[2];
+  var mm = m[3] === undefined ? 0 : +m[3];
+  var ss = m[4] === undefined ? 0 : +m[4];
+  var whole = hh * 3600 + mm * 60 + ss;
+  var frac = whole === 0 ? 0 : fracMicro(m[5]);
+  var total = (m[1] === "-" ? -1 : 1) * (whole * 1000000 + frac);
+  if (total <= -86400000000 || total >= 86400000000) return null;
+  return total;
+}
+function parseIsoTime(t) {
+  // Mirrors the time part of datetime.fromisoformat: extended format
+  // HH:MM[:SS] or basic format HHMM[SS] or a bare HH, two digits
+  // each, with an optional fraction and an optional UTC offset (one
+  // space may precede the offset).
+  var m, h, mi = 0, s = 0, micro = 0, rest;
+  if ((m = /^(\d{2}):(\d{2})(?::(\d{2}))?(?:[.,](\d+))?(.*)$/.exec(t))) {
+    h = +m[1]; mi = +m[2]; s = m[3] === undefined ? 0 : +m[3];
+    micro = fracMicro(m[4]); rest = m[5];
+  } else if ((m = /^(\d{2})(\d{2})(\d{2})?(?:[.,](\d+))?(.*)$/.exec(t))) {
+    h = +m[1]; mi = +m[2]; s = m[3] === undefined ? 0 : +m[3];
+    micro = fracMicro(m[4]); rest = m[5];
+  } else if ((m = /^(\d{2})(?:[.,](\d+))?(.*)$/.exec(t))) {
+    h = +m[1]; micro = fracMicro(m[2]); rest = m[3];
+  } else return null;
+  var offsetMicro;
+  if (rest === "") offsetMicro = 0;
+  else if (rest[0] === " " && rest.length > 1) offsetMicro = parseIsoOffset(rest.slice(1));
+  else offsetMicro = parseIsoOffset(rest);
+  if (offsetMicro === null) return null;
+  if (h > 23 || mi > 59 || s > 59) return null;
+  return { h: h, mi: mi, s: s, micro: micro, offsetMicro: offsetMicro };
+}
+function isoParse(s) {
+  // Mirrors datetime.fromisoformat on Python 3.11 and newer.
+  var m, y, mo, d, rest;
+  if ((m = /^(\d{4})-W(\d{2})(?:-(\d))?/.exec(s))) {
+    var wy = +m[1], wk = +m[2], wd = m[3] === undefined ? 1 : +m[3];
+    if (wk < 1 || wk > isoWeeksInYear(wy) || wd < 1 || wd > 7) return null;
+    var c = civilFromDays(isoWeek1Monday(wy) + (wk - 1) * 7 + (wd - 1));
+    if (c.y < 1 || c.y > 9999) return null;
+    y = c.y; mo = c.mo; d = c.d;
+    rest = s.slice(m[0].length);
+  } else if ((m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s))) {
+    y = +m[1]; mo = +m[2]; d = +m[3];
+    if (!validDate(y, mo, d)) return null;
+    rest = s.slice(m[0].length);
+  } else if ((m = /^(\d{4})(\d{2})(\d{2})/.exec(s))) {
+    y = +m[1]; mo = +m[2]; d = +m[3];
+    if (!validDate(y, mo, d)) return null;
+    rest = s.slice(m[0].length);
+  } else return null;
+  if (rest === "") return makeTs(y, mo, d, 0, 0, 0, 0, 0);
+  if (rest[0] === "+" || rest[0] === "-") {
+    var off = parseIsoOffset(rest);
+    if (off === null) return null;
+    return makeTs(y, mo, d, 0, 0, 0, 0, off);
+  }
+  var tm = parseIsoTime(rest.slice(1));
+  if (!tm) return null;
+  return makeTs(y, mo, d, tm.h, tm.mi, tm.s, tm.micro, tm.offsetMicro);
+}
+var STRPTIME = [
+  { re: /^(\d{4})-(\d{1,2})-(\d{1,2})T(\d{1,2}):(\d{1,2}):(\d{1,2})$/, kind: "ymd", time: "hms" },
+  { re: new RegExp("^(\\d{4})-(\\d{1,2})-(\\d{1,2})[" + PY_WS_CLASS + "]+(\\d{1,2}):(\\d{1,2}):(\\d{1,2})$"), kind: "ymd", time: "hms" },
+  { re: new RegExp("^(\\d{4})-(\\d{1,2})-(\\d{1,2})[" + PY_WS_CLASS + "]+(\\d{1,2}):(\\d{1,2})$"), kind: "ymd", time: "hm" },
+  { re: /^(\d{4})-(\d{1,2})-(\d{1,2})$/, kind: "ymd", time: "" },
+  { re: new RegExp("^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})[" + PY_WS_CLASS + "]+(\\d{1,2}):(\\d{1,2})$"), kind: "dmy", time: "hm" },
+  { re: new RegExp("^(\\d{1,2})\\/(\\d{1,2})\\/(\\d{4})[" + PY_WS_CLASS + "]+(\\d{1,2}):(\\d{1,2})$"), kind: "mdy", time: "hm" },
+  { re: /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, kind: "dmy", time: "" },
+  { re: /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, kind: "mdy", time: "" }
+];
+function tryStrptime(t, spec) {
+  var m = spec.re.exec(t);
+  if (!m) return null;
+  var y, mo, d, h = 0, mi = 0, s = 0;
+  if (spec.kind === "ymd") { y = +m[1]; mo = +m[2]; d = +m[3]; }
+  else if (spec.kind === "dmy") { d = +m[1]; mo = +m[2]; y = +m[3]; }
+  else { mo = +m[1]; d = +m[2]; y = +m[3]; }
+  if (spec.time === "hms") { h = +m[4]; mi = +m[5]; s = +m[6]; }
+  else if (spec.time === "hm") { h = +m[4]; mi = +m[5]; }
+  if (!validDate(y, mo, d)) return null;
+  if (h > 23 || mi > 59 || s > 59) return null;
+  return makeTs(y, mo, d, h, mi, s, 0, 0);
+}
+function parseDate(text) {
+  if (text === null || text === undefined) return null;
+  var t = pyStrip(String(text));
+  if (!t) return null;
+  var cand = t;
+  if (/[Zz]$/.test(cand)) cand = cand.slice(0, -1) + "+00:00";
+  var parsed = isoParse(cand);
+  if (parsed) return parsed;
+  for (var i = 0; i < STRPTIME.length; i++) {
+    parsed = tryStrptime(cand, STRPTIME[i]);
+    if (parsed) return parsed;
+  }
+  return null;
+}
+function wallDate(ts) {
+  function p2(n) { return (n < 10 ? "0" : "") + n; }
+  return ts.y + "-" + p2(ts.mo) + "-" + p2(ts.d);
+}
+// CSV parsing with CPython csv module semantics (lenient quoting,
+// CR, LF or CRLF row endings, quotes only special at the start of
+// a field, a blank line is an empty row).
+function parseCsvRows(text) {
+  text = String(text);
+  var rows = [], row = [], field = "";
+  var state = 0; // 0 = start of field, 1 = in field, 2 = in quoted field, 3 = quote seen in quoted field
+  var skipLF = false;
+  var touched = false;
+  function endField() { row.push(field); field = ""; }
+  function endRow() {
+    if (!touched) { rows.push([]); row = []; field = ""; return; }
+    endField(); rows.push(row); row = []; touched = false;
+  }
+  for (var i = 0; i < text.length; i++) {
+    var ch = text[i];
+    if (skipLF) { skipLF = false; if (ch === "\n") continue; }
+    if (state === 2) {
+      touched = true;
+      if (ch === '"') state = 3;
+      else field += ch;
+      continue;
+    }
+    if (state === 3) {
+      touched = true;
+      if (ch === '"') { field += '"'; state = 2; continue; }
+      state = 1;
+    }
+    if (ch === ",") { touched = true; endField(); state = 0; continue; }
+    if (ch === "\r" || ch === "\n") {
+      endRow(); state = 0;
+      if (ch === "\r") skipLF = true;
+      continue;
+    }
+    touched = true;
+    if (state === 0 && ch === '"') { state = 2; continue; }
+    field += ch; state = 1;
+  }
+  if (touched || state !== 0 || row.length > 0 || field !== "") endRow();
+  return rows;
+}
+function pyFloat(text) {
+  // Mirrors Python float(str): surrounding whitespace (the int()
+  // set), an optional sign, then inf, infinity, nan, or a decimal
+  // number with single underscores between digits. Unicode decimal
+  // digits are accepted. Returns null when Python raises ValueError.
+  if (text === null || text === undefined) return null;
+  var t = pyStripInt(String(text));
+  if (!t) return null;
+  var sign = 1;
+  var rest = t;
+  if (rest[0] === "+" || rest[0] === "-") {
+    if (rest[0] === "-") sign = -1;
+    rest = rest.slice(1);
+  }
+  var lowered = pyLower(rest);
+  if (lowered === "inf" || lowered === "infinity") return sign * Infinity;
+  if (lowered === "nan") return NaN;
+  var ascii = "";
+  var cps = Array.from(rest);
+  for (var i = 0; i < cps.length; i++) {
+    var v = ndValue(cps[i].codePointAt(0));
+    ascii += v >= 0 ? String(v) : cps[i];
+  }
+  var digitPart = "[0-9](?:_?[0-9])*";
+  var re = new RegExp("^(?:(?:" + digitPart + ")?\\.(?:" + digitPart +
+    ")?|(?:" + digitPart + "))(?:[eE][+-]?(?:" + digitPart + "))?$");
+  if (!re.test(ascii)) return null;
+  if (!/[0-9]/.test(ascii)) return null;
+  // A bare "." or ".e5" matches the shape above but has no digits
+  // before the exponent; Python rejects those.
+  var mantissa = ascii.split(/[eE]/)[0];
+  if (!/[0-9]/.test(mantissa)) return null;
+  return sign * Number(ascii.replace(/_/g, ""));
+}
+function fmt1(x) {
+  // Mirrors Python "%.1f" % x: round half to even on the exact
+  // binary value, computed with BigInt so ties are exact.
+  if (Number.isNaN(x)) return "nan";
+  if (x === Infinity) return "inf";
+  if (x === -Infinity) return "-inf";
+  var sign = (x < 0 || Object.is(x, -0)) ? "-" : "";
+  var a = Math.abs(x);
+  if (a === 0) return sign + "0.0";
+  var view = new DataView(new ArrayBuffer(8));
+  view.setFloat64(0, a);
+  var bits = view.getBigUint64(0);
+  var expBits = Number((bits >> 52n) & 0x7ffn);
+  var frac = bits & ((1n << 52n) - 1n);
+  var mantissa, exponent;
+  if (expBits === 0) {
+    mantissa = frac;
+    exponent = -1074;
+  } else {
+    mantissa = frac | (1n << 52n);
+    exponent = expBits - 1075;
+  }
+  // scaled = a * 10 = mantissa * 10 * 2^exponent, rounded to an
+  // integer with round half to even.
+  var numerator = mantissa * 10n;
+  var rounded;
+  if (exponent >= 0) {
+    rounded = numerator << BigInt(exponent);
+  } else {
+    var denominator = 1n << BigInt(-exponent);
+    var q = numerator / denominator;
+    var r = numerator % denominator;
+    var twice = r * 2n;
+    if (twice > denominator || (twice === denominator && (q & 1n) === 1n)) {
+      q += 1n;
+    }
+    rounded = q;
+  }
+  var digits = rounded.toString();
+  while (digits.length < 2) digits = "0" + digits;
+  return sign + digits.slice(0, -1) + "." + digits.slice(-1);
+}
+function pyRound1(x) {
+  // Mirrors Python round(x, 1) as a float.
+  if (Number.isNaN(x)) return NaN;
+  if (!Number.isFinite(x)) return x;
+  return Number(fmt1(x));
+}
+function F(v) { return { __pyFloat: v }; }
+function pyFloatRepr(v) {
+  // Mirrors Python repr(float), which json.dumps uses: shortest
+  // round-trip digits, scientific notation when the decimal
+  // exponent is below -4 or at least 16.
+  if (Number.isNaN(v)) return "NaN";
+  if (v === Infinity) return "Infinity";
+  if (v === -Infinity) return "-Infinity";
+  if (v === 0) return Object.is(v, -0) ? "-0.0" : "0.0";
+  var sign = v < 0 ? "-" : "";
+  var s = String(Math.abs(v));
+  var mantissa = s, exp = 0;
+  var eIndex = s.indexOf("e");
+  if (eIndex >= 0) {
+    mantissa = s.slice(0, eIndex);
+    exp = parseInt(s.slice(eIndex + 1), 10);
+  }
+  var dot = mantissa.indexOf(".");
+  var intPart = dot >= 0 ? mantissa.slice(0, dot) : mantissa;
+  var fracPart = dot >= 0 ? mantissa.slice(dot + 1) : "";
+  var digits = intPart + fracPart;
+  var pointPos = intPart.length + exp;
+  var lead = 0;
+  while (lead < digits.length && digits[lead] === "0") lead++;
+  digits = digits.slice(lead);
+  pointPos -= lead;
+  var trail = digits.length;
+  while (trail > 1 && digits[trail - 1] === "0") trail--;
+  digits = digits.slice(0, trail);
+  var decimalExp = pointPos - 1;
+  if (decimalExp < -4 || decimalExp >= 16) {
+    var mant = digits[0] + (digits.length > 1 ? "." + digits.slice(1) : "");
+    var expText = String(Math.abs(decimalExp));
+    while (expText.length < 2) expText = "0" + expText;
+    return sign + mant + "e" + (decimalExp < 0 ? "-" : "+") + expText;
+  }
+  if (pointPos <= 0) {
+    return sign + "0." + "0".repeat(-pointPos) + digits;
+  }
+  if (pointPos >= digits.length) {
+    return sign + digits + "0".repeat(pointPos - digits.length) + ".0";
+  }
+  return sign + digits.slice(0, pointPos) + "." + digits.slice(pointPos);
+}
+function pyJsonEscape(s) {
+  var out = '"';
+  for (var i = 0; i < s.length; i++) {
+    var c = s.charCodeAt(i), ch = s[i];
+    if (ch === '"') out += '\\"';
+    else if (ch === "\\") out += "\\\\";
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\r") out += "\\r";
+    else if (ch === "\t") out += "\\t";
+    else if (ch === "\b") out += "\\b";
+    else if (ch === "\f") out += "\\f";
+    else if (c < 0x20 || c > 0x7e) {
+      var hex = c.toString(16);
+      while (hex.length < 4) hex = "0" + hex;
+      out += "\\u" + hex;
+    } else out += ch;
+  }
+  return out + '"';
+}
+function pyJson(value, ind) {
+  var pad = " ".repeat(ind), pad2 = " ".repeat(ind + 2);
+  if (value === null || value === undefined) return "null";
+  if (value === true) return "true";
+  if (value === false) return "false";
+  if (typeof value === "bigint") return value.toString();
+  if (typeof value === "number") return String(value);
+  if (typeof value === "object" && "__pyFloat" in value) {
+    return pyFloatRepr(value.__pyFloat);
+  }
+  if (typeof value === "string") return pyJsonEscape(value);
+  if (Array.isArray(value)) {
+    if (!value.length) return "[]";
+    return "[\n" + value.map(function (item) {
+      return pad2 + pyJson(item, ind + 2);
+    }).join(",\n") + "\n" + pad + "]";
+  }
+  var keys = Object.keys(value);
+  if (!keys.length) return "{}";
+  return "{\n" + keys.map(function (k) {
+    return pad2 + pyJsonEscape(k) + ": " + pyJson(value[k], ind + 2);
+  }).join(",\n") + "\n" + pad + "}";
+}
+function wallDateTime(ts) {
+  function p2(n) { return (n < 10 ? "0" : "") + n; }
+  return ts.y + "-" + p2(ts.mo) + "-" + p2(ts.d) + " " +
+    p2(ts.h) + ":" + p2(ts.mi);
+}
+function daysBetween(start, end) {
+  return Number(end.micro - start.micro) / 86400000000.0;
+}
+function cellsMap(header, row) {
+  var map = new Map();
+  for (var i = 0; i < header.length; i++) {
+    map.set(header[i], pyStrip(row[i]));
+  }
+  return map;
+}
+function findColumn(header, names) {
+  for (var i = 0; i < names.length; i++) {
+    if (header.indexOf(names[i]) >= 0) return names[i];
+  }
+  return null;
+}
+function csvFatal(text, stripBom) {
+  // Returns {rows} or {error}. A field over the csv module limit
+  // in the header row is the readable-file fatal; the same error
+  // on a later row is reported after the header column checks by
+  // the caller through limitRow, matching the CLI order.
+  var input = String(text);
+  if (stripBom && input.charCodeAt(0) === 0xfeff) input = input.slice(1);
+  var rows = parseCsvRows(input);
+  var limitRow = -1;
+  for (var ri = 0; ri < rows.length; ri++) {
+    for (var fi = 0; fi < rows[ri].length; fi++) {
+      if (cpLen(rows[ri][fi]) > CSV_FIELD_LIMIT) { limitRow = ri; break; }
+    }
+    if (limitRow >= 0) break;
+  }
+  if (limitRow === 0) {
+    return { error: "ERROR: input is not a readable CSV file: " +
+      "field larger than field limit (131072)\n" };
+  }
+  if (!rows.length) {
+    return { error: "ERROR: input is empty, no header row found\n" };
+  }
+  return { rows: rows, limitRow: limitRow };
+}
+var CSV_FIELD_LIMIT = 131072;
+function limitError() {
+  return { error: "ERROR: field larger than field limit (131072)\n" };
+}
+var DEFAULT_MAX_TRANSFERS = 2n;
+var DEFAULT_REOPEN_DAYS = 7n;
+var LOW_CSAT = 2.0;
+var MANY_GROUPS = 3;
+var NO_NOTE_VALUES = new Set(["", "no", "false", "none", "n/a", "na", "-", "0"]);
+var TRUE_VALUES = new Set(["yes", "true", "1", "y", "t"]);
+var FALSE_VALUES = new Set(["no", "false", "0", "n", "f", ""]);
+function Finding(ticket, rule, severity, message) {
+  return { ticket: ticket, rule: rule, severity: severity, message: message };
+}
+function findingText(f) {
+  return f.severity.toUpperCase() + " [" + f.rule + "] " + f.ticket +
+    ": " + f.message;
+}
+function parseNameList(text) {
+  if (text === null || text === undefined) return [];
+  var t = pyStrip(String(text));
+  if (!t) return [];
+  var seps = [";", "|", ","];
+  for (var i = 0; i < seps.length; i++) {
+    if (t.indexOf(seps[i]) >= 0) {
+      return t.split(seps[i]).map(pyStrip).filter(function (p) { return p !== ""; });
+    }
+  }
+  return [t];
+}
+function parseTransferCount(text) {
+  // Returns a BigInt, or null. Mirrors the CLI: int() first, then
+  // float() for whole-number decimals. A float of nan or infinity
+  // crashes the CLI in int(value); the demo surfaces that message
+  // as a fatal ERROR instead.
+  if (text === null || text === undefined) return null;
+  var t = pyStrip(String(text));
+  if (!t) return null;
+  var asInt = pyInt(t);
+  if (asInt !== null) return asInt;
+  var value = pyFloat(t);
+  if (value === null) return null;
+  if (Number.isNaN(value)) {
+    throw new Error("cannot convert float NaN to integer");
+  }
+  if (!Number.isFinite(value)) {
+    throw new Error("cannot convert float infinity to integer");
+  }
+  if (value !== Math.trunc(value)) return null;
+  return BigInt(value);
+}
+function parseCsat(text) {
+  if (text === null || text === undefined) return null;
+  var t = pyStrip(String(text));
+  if (!t) return null;
+  var value = pyFloat(t);
+  if (value === null) return null;
+  if (value < 0 || value > 100) return null;
+  if (value > 5) return value / 20.0;
+  return value;
+}
+function parseReopened(text) {
+  if (text === null || text === undefined) return false;
+  var lowered = pyLower(pyStrip(String(text)));
+  if (TRUE_VALUES.has(lowered)) return true;
+  if (FALSE_VALUES.has(lowered)) return false;
+  return null;
+}
+function bouncedGroups(groups) {
+  var bounced = [];
+  var unique = Array.from(new Set(groups));
+  unique.forEach(function (group) {
+    var positions = [];
+    groups.forEach(function (item, index) {
+      if (item === group) positions.push(index);
+    });
+    for (var i = 0; i + 1 < positions.length; i++) {
+      if (positions[i + 1] - positions[i] > 1) {
+        bounced.push(group);
+        break;
+      }
+    }
+  });
+  return bounced;
+}
+function parseCsv(text, asOf) {
+  var parsed = csvFatal(text, true);
+  if (parsed.error) return parsed;
+  var rows = parsed.rows;
+  var header = rows[0].map(pyStrip);
+  var idColumn = findColumn(header, ["id", "ticket_id"]);
+  if (idColumn === null) {
+    return { error: "ERROR: input has no id or ticket_id column " +
+      "(header is: " + header.join(", ") + ")\n" };
+  }
+  var createdColumn = findColumn(header, ["created_at", "created", "opened_at"]);
+  if (createdColumn === null) {
+    return { error: "ERROR: input has no created_at column " +
+      "(header is: " + header.join(", ") + ")\n" };
+  }
+  if (parsed.limitRow > 0) return limitError();
+  var subjectColumn = findColumn(header, ["subject", "title"]);
+  var resolvedColumn = findColumn(header,
+    ["resolved_at", "resolved", "solved_at", "closed_at"]);
+  var countColumn = findColumn(header,
+    ["transfer_count", "transfers", "handoffs"]);
+  var agentsColumn = findColumn(header, ["agents", "agent_list", "handlers"]);
+  var groupsColumn = findColumn(header, ["groups", "group_list", "teams"]);
+  var firstAgentColumn = findColumn(header, ["first_agent", "first_assignee"]);
+  var lastAgentColumn = findColumn(header,
+    ["last_agent", "last_assignee", "current_agent"]);
+  var firstReplyColumn = findColumn(header,
+    ["first_reply_at", "first_response_at", "first_reply"]);
+  var firstTransferColumn = findColumn(header,
+    ["first_transfer_at", "first_transfer", "transferred_at"]);
+  var reopenedColumn = findColumn(header,
+    ["reopened", "reopened_flag", "is_reopened"]);
+  var reopenedAtColumn = findColumn(header,
+    ["reopened_at", "reopen_date", "reopened_date"]);
+  var noteColumn = findColumn(header,
+    ["handoff_note", "internal_note", "note", "handoff_notes"]);
+  var csatColumn = findColumn(header,
+    ["csat", "csat_score", "satisfaction", "satisfaction_score"]);
+  var findings = [];
+  var tickets = [];
+  var seenIds = new Set();
+  for (var i = 1; i < rows.length; i++) {
+    var row = rows[i], lineNumber = i + 1;
+    if (!row.length || row.every(function (c) { return pyStrip(c) === ""; })) {
+      continue;
+    }
+    if (row.length !== header.length) {
+      findings.push(Finding("row " + lineNumber, "malformed-row", "error",
+        "row has " + row.length + " fields but the header has " +
+        header.length + ", so the row was skipped"));
+      continue;
+    }
+    var cells = cellsMap(header, row);
+    var ticketId = cells.get(idColumn) || ("row " + lineNumber);
+    if (seenIds.has(ticketId)) {
+      findings.push(Finding(ticketId, "duplicate-ticket-id", "error",
+        "ticket id appears more than once in the export"));
+    } else {
+      seenIds.add(ticketId);
+    }
+    var ticket = {
+      id: ticketId,
+      subject: subjectColumn ? cells.get(subjectColumn) : "",
+      created_at: null, resolved_at: null, transfer_count: null,
+      agents: [], groups: [],
+      first_agent: firstAgentColumn ? cells.get(firstAgentColumn) : "",
+      last_agent: lastAgentColumn ? cells.get(lastAgentColumn) : "",
+      first_reply_at: null, first_transfer_at: null,
+      reopened: false, reopened_at: null,
+      handoff_note: noteColumn ? cells.get(noteColumn) : "",
+      csat: null, line: lineNumber
+    };
+    var createdRaw = cells.get(createdColumn);
+    if (!createdRaw) {
+      findings.push(Finding(ticketId, "missing-timestamp", "error",
+        "created_at is empty, so the ticket has no open date to " +
+        "measure against"));
+    } else {
+      ticket.created_at = parseDate(createdRaw);
+      if (ticket.created_at === null) {
+        findings.push(Finding(ticketId, "invalid-timestamp", "error",
+          "created_at " + pyRepr(createdRaw) + " is not a readable date"));
+      }
+    }
+    var stampColumns = [
+      [resolvedColumn, "resolved_at", "resolved_at"],
+      [firstReplyColumn, "first_reply_at", "first_reply_at"],
+      [firstTransferColumn, "first_transfer_at", "first_transfer_at"],
+      [reopenedAtColumn, "reopened_at", "reopened_at"]
+    ];
+    stampColumns.forEach(function (entry) {
+      var column = entry[0], key = entry[1], label = entry[2];
+      if (column === null) return;
+      var raw = cells.get(column);
+      if (!raw) return;
+      var value = parseDate(raw);
+      if (value === null) {
+        findings.push(Finding(ticketId, "invalid-timestamp", "error",
+          label + " " + pyRepr(raw) + " is not a readable date"));
+      } else {
+        ticket[key] = value;
+      }
+    });
+    ["created_at", "resolved_at", "first_reply_at",
+     "first_transfer_at", "reopened_at"].forEach(function (key) {
+      var value = ticket[key];
+      if (value !== null && value.micro > asOf.micro) {
+        findings.push(Finding(ticketId, "future-timestamp", "error",
+          key + " " + wallDateTime(value) + " is after the as-of date " +
+          wallDateTime(asOf)));
+      }
+    });
+    if (countColumn !== null) {
+      var rawCount = cells.get(countColumn);
+      if (rawCount) {
+        var parsedCount = parseTransferCount(rawCount);
+        if (parsedCount === null || parsedCount < 0n) {
+          findings.push(Finding(ticketId, "invalid-transfer-count", "error",
+            "transfer_count " + pyRepr(rawCount) +
+            " is not a whole number of zero or more"));
+        } else {
+          ticket.transfer_count = parsedCount;
+        }
+      }
+    }
+    if (agentsColumn !== null) {
+      ticket.agents = parseNameList(cells.get(agentsColumn));
+    }
+    if (groupsColumn !== null) {
+      ticket.groups = parseNameList(cells.get(groupsColumn));
+    }
+    if (reopenedColumn !== null) {
+      var parsedReopened = parseReopened(cells.get(reopenedColumn));
+      if (parsedReopened === null) {
+        findings.push(Finding(ticketId, "invalid-reopened-flag", "error",
+          "reopened " + pyRepr(cells.get(reopenedColumn)) +
+          " is not a yes or no value"));
+      } else {
+        ticket.reopened = parsedReopened;
+      }
+    }
+    if (csatColumn !== null) {
+      var rawCsat = cells.get(csatColumn);
+      if (rawCsat) {
+        var parsedCsat = parseCsat(rawCsat);
+        if (parsedCsat === null) {
+          findings.push(Finding(ticketId, "invalid-csat", "error",
+            "csat " + pyRepr(rawCsat) +
+            " is not a score from 0 to 5 or 0 to 100"));
+        } else {
+          ticket.csat = parsedCsat;
+        }
+      }
+    }
+    tickets.push(ticket);
+  }
+  return { tickets: tickets, findings: findings };
+}
+function plural(count, singular, pluralForm) {
+  if (count === 1n || count === 1) return "1 " + singular;
+  return String(count) + " " + (pluralForm || singular + "s");
+}
+function hasHandoffNote(ticket) {
+  return !NO_NOTE_VALUES.has(pyLower(pyStrip(ticket.handoff_note)));
+}
+function ticketAgents(ticket) {
+  if (ticket.agents.length) return new Set(ticket.agents);
+  var out = new Set();
+  [ticket.first_agent, ticket.last_agent].forEach(function (name) {
+    if (name) out.add(name);
+  });
+  return out;
+}
+function audit(tickets, maxTransfers, reopenDays) {
+  var findings = [];
+  tickets.forEach(function (ticket) {
+    var ticketId = ticket.id;
+    var created = ticket.created_at, resolved = ticket.resolved_at;
+    var firstReply = ticket.first_reply_at;
+    var firstTransfer = ticket.first_transfer_at;
+    var reopenedAt = ticket.reopened_at;
+    var count = ticket.transfer_count;
+    var agents = ticket.agents, groups = ticket.groups;
+    if (created && resolved && resolved.micro < created.micro) {
+      findings.push(Finding(ticketId, "resolved-before-created", "error",
+        "resolved_at " + wallDateTime(resolved) + " is before created_at " +
+        wallDateTime(created)));
+    }
+    if (created && firstReply && firstReply.micro < created.micro) {
+      findings.push(Finding(ticketId, "first-reply-before-created", "error",
+        "first_reply_at " + wallDateTime(firstReply) +
+        " is before created_at " + wallDateTime(created)));
+    }
+    if (created && firstTransfer && firstTransfer.micro < created.micro) {
+      findings.push(Finding(ticketId, "first-transfer-before-created",
+        "error", "first_transfer_at " + wallDateTime(firstTransfer) +
+        " is before created_at " + wallDateTime(created)));
+    }
+    if (resolved && reopenedAt && reopenedAt.micro < resolved.micro) {
+      findings.push(Finding(ticketId, "reopened-before-resolved", "error",
+        "reopened_at " + wallDateTime(reopenedAt) +
+        " is before resolved_at " + wallDateTime(resolved)));
+    }
+    if (count !== null && agents.length) {
+      if (count !== BigInt(agents.length - 1)) {
+        findings.push(Finding(ticketId, "transfer-count-mismatch", "error",
+          "transfer_count is " + count + " but the agent list has " +
+          agents.length + " agents, which implies " +
+          plural(BigInt(agents.length - 1), "transfer")));
+      }
+    }
+    if (agents.length) {
+      if (ticket.first_agent && ticket.first_agent !== agents[0]) {
+        findings.push(Finding(ticketId, "agent-list-mismatch", "error",
+          "first_agent is " + ticket.first_agent +
+          " but the agent list starts with " + agents[0]));
+      } else if (ticket.last_agent &&
+          ticket.last_agent !== agents[agents.length - 1]) {
+        findings.push(Finding(ticketId, "agent-list-mismatch", "error",
+          "last_agent is " + ticket.last_agent +
+          " but the agent list ends with " + agents[agents.length - 1]));
+      }
+    }
+    if (count !== null && count >= 1n && !agents.length) {
+      findings.push(Finding(ticketId, "missing-agent-list", "error",
+        "ticket was transferred " + plural(count, "time") +
+        " but the agent list is empty, so nobody is recorded as " +
+        "handling it"));
+    }
+    if (count !== null && count >= 1n &&
+        (!ticket.first_agent || !ticket.last_agent)) {
+      findings.push(Finding(ticketId, "missing-agent", "error",
+        "ticket was transferred " + plural(count, "time") +
+        " but the first or last agent is missing"));
+    }
+    if (count !== null && count > maxTransfers) {
+      findings.push(Finding(ticketId, "excessive-transfers", "error",
+        "ticket was transferred " + plural(count, "time") +
+        ", over the limit of " + maxTransfers));
+    }
+    var bounced = bouncedGroups(groups);
+    if (bounced.length) {
+      findings.push(Finding(ticketId, "group-bounce", "error",
+        "ticket bounced back to " + bounced.join(" and ") +
+        " after another group handled it, so the customer had to " +
+        "repeat their problem"));
+    }
+    var uniqueGroups = new Set(groups);
+    if (uniqueGroups.size >= MANY_GROUPS) {
+      findings.push(Finding(ticketId, "many-groups", "warning",
+        "ticket passed through " + uniqueGroups.size + " groups (" +
+        pySorted(Array.from(uniqueGroups)).join(", ") + ")"));
+    }
+    if (ticket.reopened && count !== null && count >= 1n) {
+      if (resolved && reopenedAt && reopenedAt.micro < resolved.micro) {
+        // Already reported as reopened-before-resolved.
+      } else if (!resolved || !reopenedAt ||
+          daysBetween(resolved, reopenedAt) <= Number(reopenDays)) {
+        findings.push(Finding(ticketId, "reopened-after-handoff", "error",
+          "ticket was reopened after being transferred " +
+          plural(count, "time") + ", so the handoff did not stick"));
+      } else {
+        findings.push(Finding(ticketId, "reopened-late", "warning",
+          "ticket was reopened " + fmt1(daysBetween(resolved, reopenedAt)) +
+          " days after resolution, outside the " + reopenDays +
+          " day reopen window, so it may be a new issue rather than " +
+          "a failed handoff"));
+      }
+    }
+    if (firstTransfer) {
+      if (!firstReply) {
+        findings.push(Finding(ticketId, "no-reply-before-transfer", "error",
+          "the first agent transferred the ticket at " +
+          wallDateTime(firstTransfer) +
+          " without ever replying to the customer"));
+      } else if (firstReply.micro > firstTransfer.micro) {
+        findings.push(Finding(ticketId, "no-reply-before-transfer", "error",
+          "the first agent transferred the ticket at " +
+          wallDateTime(firstTransfer) + " before replying at " +
+          wallDateTime(firstReply)));
+      }
+    }
+    if (count !== null && count >= 1n && !hasHandoffNote(ticket)) {
+      findings.push(Finding(ticketId, "no-handoff-note", "warning",
+        "ticket was transferred " + plural(count, "time") +
+        " with no internal handoff note, so the next agent started blind"));
+    }
+    if (count !== null && count >= 1n && ticket.csat !== null &&
+        ticket.csat <= LOW_CSAT) {
+      findings.push(Finding(ticketId, "low-csat-after-transfer", "warning",
+        "CSAT is " + fmt1(ticket.csat) + " out of 5 after " +
+        plural(count, "transfer")));
+    }
+  });
+  return findings;
+}
+function summarize(tickets, findings, maxTransfers) {
+  var errors = findings.filter(function (f) { return f.severity === "error"; }).length;
+  var warnings = findings.filter(function (f) { return f.severity === "warning"; }).length;
+  var ruleCounts = {};
+  findings.forEach(function (f) {
+    ruleCounts[f.rule] = (ruleCounts[f.rule] || 0) + 1;
+  });
+  var resolvedTickets = tickets.filter(function (t) { return t.resolved_at !== null; });
+  var known = tickets.filter(function (t) { return t.transfer_count !== null; });
+  var totalTransfers = known.reduce(function (sum, t) {
+    return sum + t.transfer_count;
+  }, 0n);
+  var transferred = known.filter(function (t) { return t.transfer_count >= 1n; });
+  var csatValues = tickets.filter(function (t) { return t.csat !== null; })
+    .map(function (t) { return t.csat; });
+  var depthBuckets = { "0": [], "1": [], "2": [], "3+": [] };
+  known.forEach(function (ticket) {
+    var key = ticket.transfer_count >= 3n ? "3+" : String(ticket.transfer_count);
+    if (ticket.csat !== null) depthBuckets[key].push(ticket.csat);
+  });
+  var csatByDepth = {};
+  ["0", "1", "2", "3+"].forEach(function (key) {
+    var values = depthBuckets[key];
+    csatByDepth[key] = values.length
+      ? F(pyRound1(values.reduce(function (a, b) { return a + b; }, 0) / values.length))
+      : null;
+  });
+  function buildRows(perKey, keyName, extra) {
+    var rows = Array.from(perKey.values()).sort(function (a, b) {
+      return cmpPy(a[keyName], b[keyName]);
+    });
+    return rows.map(function (row) {
+      var knownCount = row.known;
+      var out = {};
+      out[keyName] = row[keyName];
+      out.tickets = row.tickets;
+      out.transfers = row.transfers;
+      out.avg_transfers = knownCount
+        ? F(pyRound1(Number(row.transfers) / knownCount)) : null;
+      out.transfer_rate_pct = knownCount
+        ? F(pyRound1(100.0 * row.transferred / knownCount)) : null;
+      out.excessive = row.excessive;
+      if (extra) out[extra] = row[extra];
+      return out;
+    });
+  }
+  var perAgent = new Map();
+  tickets.forEach(function (ticket) {
+    ticketAgents(ticket).forEach(function (agent) {
+      if (!perAgent.has(agent)) {
+        perAgent.set(agent, { agent: agent, tickets: 0, transfers: 0n,
+          known: 0, transferred: 0, excessive: 0 });
+      }
+      var row = perAgent.get(agent);
+      row.tickets += 1;
+      if (ticket.transfer_count === null) return;
+      row.known += 1;
+      row.transfers += ticket.transfer_count;
+      if (ticket.transfer_count >= 1n) row.transferred += 1;
+      if (ticket.transfer_count > maxTransfers) row.excessive += 1;
+    });
+  });
+  var perGroup = new Map();
+  tickets.forEach(function (ticket) {
+    var bounced = new Set(bouncedGroups(ticket.groups));
+    new Set(ticket.groups).forEach(function (group) {
+      if (!perGroup.has(group)) {
+        perGroup.set(group, { group: group, tickets: 0, transfers: 0n,
+          known: 0, transferred: 0, excessive: 0, bounces: 0 });
+      }
+      var row = perGroup.get(group);
+      row.tickets += 1;
+      if (bounced.has(group)) row.bounces += 1;
+      if (ticket.transfer_count === null) return;
+      row.known += 1;
+      row.transfers += ticket.transfer_count;
+      if (ticket.transfer_count >= 1n) row.transferred += 1;
+      if (ticket.transfer_count > maxTransfers) row.excessive += 1;
+    });
+  });
+  var total = tickets.length;
+  return {
+    tickets: total,
+    resolved: resolvedTickets.length,
+    open: total - resolvedTickets.length,
+    findings: findings.length,
+    errors: errors,
+    warnings: warnings,
+    excessive_transfers: ruleCounts["excessive-transfers"] || 0,
+    group_bounces: ruleCounts["group-bounce"] || 0,
+    reopened_after_handoff: ruleCounts["reopened-after-handoff"] || 0,
+    no_reply_before_transfer: ruleCounts["no-reply-before-transfer"] || 0,
+    no_handoff_note: ruleCounts["no-handoff-note"] || 0,
+    low_csat_after_transfer: ruleCounts["low-csat-after-transfer"] || 0,
+    many_groups: ruleCounts["many-groups"] || 0,
+    reopened_late: ruleCounts["reopened-late"] || 0,
+    total_transfers: totalTransfers,
+    transferred_tickets: transferred.length,
+    known_transfer_counts: known.length,
+    avg_transfers: known.length
+      ? F(pyRound1(Number(totalTransfers) / known.length)) : null,
+    transfer_rate_pct: known.length
+      ? F(pyRound1(100.0 * transferred.length / known.length)) : null,
+    avg_csat: csatValues.length
+      ? F(pyRound1(csatValues.reduce(function (a, b) { return a + b; }, 0) /
+          csatValues.length))
+      : null,
+    csat_by_depth: csatByDepth,
+    per_agent: buildRows(perAgent, "agent", null),
+    per_group: buildRows(perGroup, "group", "bounces")
+  };
+}
+function formatCsatDepth(csatByDepth) {
+  var parts = [];
+  [["0", "0 transfers"], ["1", "1 transfer"],
+   ["2", "2 transfers"], ["3+", "3+ transfers"]].forEach(function (pair) {
+    var value = csatByDepth[pair[0]];
+    parts.push(pair[1] + ": " +
+      (value !== null ? fmt1(value.__pyFloat) : "-"));
+  });
+  return parts.join(", ");
+}
+function renderText(tickets, findings, summary, maxTransfers) {
+  var lines = findings.map(findingText);
+  lines.push("");
+  lines.push("Tickets: " + summary.tickets + ", resolved: " +
+    summary.resolved + ", open: " + summary.open + ", findings: " +
+    summary.findings + ", errors: " + summary.errors + ", warnings: " +
+    summary.warnings);
+  lines.push("Excessive transfers (over " + maxTransfers + "): " +
+    summary.excessive_transfers + ", group bounces: " +
+    summary.group_bounces + ", reopened after handoff: " +
+    summary.reopened_after_handoff + ", no reply before transfer: " +
+    summary.no_reply_before_transfer);
+  lines.push("No handoff note: " + summary.no_handoff_note +
+    ", low CSAT after transfer: " + summary.low_csat_after_transfer +
+    ", many groups: " + summary.many_groups + ", reopened late: " +
+    summary.reopened_late);
+  lines.push("Total transfers: " + summary.total_transfers +
+    ", average transfers per ticket: " +
+    (summary.avg_transfers !== null
+      ? fmt1(summary.avg_transfers.__pyFloat) : "-") +
+    ", tickets transferred: " + summary.transferred_tickets + " of " +
+    summary.known_transfer_counts + " (" +
+    (summary.transfer_rate_pct !== null
+      ? fmt1(summary.transfer_rate_pct.__pyFloat) : "-") + "%)");
+  if (summary.avg_csat === null) {
+    lines.push("Average CSAT: none");
+  } else {
+    lines.push("Average CSAT: " + fmt1(summary.avg_csat.__pyFloat) +
+      " out of 5 (" + formatCsatDepth(summary.csat_by_depth) + ")");
+  }
+  lines.push("");
+  lines.push("Per-agent summary:");
+  lines.push(padRightCp("agent", 12) + " " + padLeftCp("tickets", 7) +
+    " " + padLeftCp("transfers", 9) + " " + padLeftCp("avg", 4) +
+    " " + padLeftCp("rate%", 6) + " " + padLeftCp("excessive", 9));
+  summary.per_agent.forEach(function (row) {
+    var avg = row.avg_transfers !== null
+      ? fmt1(row.avg_transfers.__pyFloat) : "-";
+    var rate = row.transfer_rate_pct !== null
+      ? fmt1(row.transfer_rate_pct.__pyFloat) : "-";
+    lines.push(padRightCp(row.agent, 12) + " " +
+      padLeftCp(String(row.tickets), 7) + " " +
+      padLeftCp(String(row.transfers), 9) + " " + padLeftCp(avg, 4) +
+      " " + padLeftCp(rate, 6) + " " +
+      padLeftCp(String(row.excessive), 9));
+  });
+  lines.push("");
+  lines.push("Per-group summary:");
+  lines.push(padRightCp("group", 12) + " " + padLeftCp("tickets", 7) +
+    " " + padLeftCp("transfers", 9) + " " + padLeftCp("avg", 4) +
+    " " + padLeftCp("rate%", 6) + " " + padLeftCp("excessive", 9) +
+    " " + padLeftCp("bounces", 7));
+  summary.per_group.forEach(function (row) {
+    var avg = row.avg_transfers !== null
+      ? fmt1(row.avg_transfers.__pyFloat) : "-";
+    var rate = row.transfer_rate_pct !== null
+      ? fmt1(row.transfer_rate_pct.__pyFloat) : "-";
+    lines.push(padRightCp(row.group, 12) + " " +
+      padLeftCp(String(row.tickets), 7) + " " +
+      padLeftCp(String(row.transfers), 9) + " " + padLeftCp(avg, 4) +
+      " " + padLeftCp(rate, 6) + " " +
+      padLeftCp(String(row.excessive), 9) + " " +
+      padLeftCp(String(row.bounces), 7));
+  });
+  if (summary.findings === 0) {
+    lines.push("");
+    lines.push("Handoffs are clean.");
+  }
+  return lines.join("\n") + "\n";
+}
+function renderJson(tickets, findings, summary) {
+  var report = {};
+  Object.keys(summary).forEach(function (key) { report[key] = summary[key]; });
+  report.findings = findings.map(function (f) {
+    return { ticket: f.ticket, rule: f.rule, severity: f.severity,
+      message: f.message };
+  });
+  return pyJson(report, 0) + "\n";
+}
+function parseIntOption(v, defVal, flagName) {
+  if (v === undefined || v === null || v === "") return { value: defVal };
+  var raw = String(v);
+  var parsed = pyInt(raw);
+  if (parsed === null) {
+    return { error: "ERROR: argument " + flagName + ": " + pyRepr(raw) +
+      " is not a valid whole number\n" };
+  }
+  return { value: parsed };
+}
+window.runTool = function (csvText, options) {
+  options = options || {};
+  try {
+    var maxTransfers = parseIntOption(options.maxTransfers,
+      DEFAULT_MAX_TRANSFERS, "--max-transfers");
+    if (maxTransfers.error) return maxTransfers.error;
+    var reopenDays = parseIntOption(options.reopenDays,
+      DEFAULT_REOPEN_DAYS, "--reopen-days");
+    if (reopenDays.error) return reopenDays.error;
+    if (maxTransfers.value < 0n) {
+      return "ERROR: --max-transfers must be at least 0\n";
+    }
+    if (reopenDays.value < 0n) {
+      return "ERROR: --reopen-days must be at least 0\n";
+    }
+    var asOf;
+    if (options.asOf === undefined || options.asOf === null ||
+        options.asOf === "") {
+      var now = new Date();
+      asOf = { micro: BigInt(Date.now()) * 1000n,
+        y: now.getUTCFullYear(), mo: now.getUTCMonth() + 1,
+        d: now.getUTCDate(), h: now.getUTCHours(),
+        mi: now.getUTCMinutes(), s: now.getUTCSeconds(),
+        frac: 0, offsetMicro: 0 };
+    } else {
+      asOf = parseDate(String(options.asOf));
+      if (asOf === null) {
+        return "ERROR: --as-of " + pyRepr(String(options.asOf)) +
+          " is not a readable date\n";
+      }
+    }
+    var parsed = parseCsv(csvText || "", asOf);
+    if (parsed.error) return parsed.error;
+    var findings = parsed.findings.concat(
+      audit(parsed.tickets, maxTransfers.value, reopenDays.value));
+    var summary = summarize(parsed.tickets, findings, maxTransfers.value);
+    if (options.json) return renderJson(parsed.tickets, findings, summary);
+    return renderText(parsed.tickets, findings, summary, maxTransfers.value);
+  } catch (e) {
+    return "ERROR: " + e.message + "\n";
+  }
+};
+</script>
+<script>
+var SAMPLE = "id,subject,created_at,resolved_at,transfer_count,agents,groups,first_agent,last_agent,first_reply_at,first_transfer_at,reopened,reopened_at,handoff_note,csat\nH-101,Refund not received,2026-11-13 09:00,2026-11-16 09:00,3,Ana;Ben;Cara;Dan,Billing;Billing;Tech;Billing,Ana,Dan,2026-11-13 10:00,2026-11-13 12:00,no,,Customer verified refund pending,4\nH-102,Invoice is wrong,2026-11-14 08:00,2026-11-15 10:00,1,Ben;Ana,Billing;Billing,Ben,Ana,2026-11-14 09:00,2026-11-14 11:00,no,,Escalated to billing lead,5\nH-103,Order never arrived,2026-11-12 09:00,2026-11-14 09:00,2,Ana;Ben;Ana,Shipping;Support;Shipping,Ana,Ana,2026-11-12 10:00,2026-11-12 12:00,yes,2026-11-15 09:00,,2\nH-104,App crashes on login,2026-11-11 10:00,2026-11-16 12:00,4,Cara;Dan;Ana;Ben;Cara,Tech;Tech;Billing;Support;Tech,Cara,Cara,2026-11-11 11:00,2026-11-11 13:00,no,,Crash logs attached,3\nH-105,Data export is broken,2026-11-16 09:00,,1,Dan;Ana,Tech;Billing,Dan,Ana,,2026-11-16 10:00,no,,Needs data team review,\nH-106,Password reset link expired,2026-11-12 09:00,2026-11-13 09:00,0,Ana,Support,Ana,Ana,2026-11-12 09:30,,no,,,5\nH-107,Feature request for reports,not-a-date,,1,Ben;Ana,Product;Support,Ben,Ana,,,no,,,4\nH-108,Charge is duplicated,2026-12-01 09:00,,0,Cara,Billing,Cara,Cara,,,no,,,\nH-101,Refund not received,2026-11-16 09:00,2026-11-16 10:00,0,Ana,Billing,Ana,Ana,2026-11-16 09:30,,no,,,5\nH-109,Delivery address wrong,2026-11-15 09:00,2026-11-16 12:00,2,Ana;Ben;Cara,Shipping;Shipping;Tech,Ana,Cara,2026-11-15 11:00,2026-11-15 12:00,no,,,4\nH-110,API returns 500 errors,2026-11-16 09:00,,3,Ben;Cara;Dan;Ana,Tech;Tech;Tech;Billing,Ben,Ana,2026-11-16 09:30,2026-11-16 10:00,no,,Escalated to on-call,1\nH-111,Cancel my subscription,2026-11-01 09:00,2026-11-02 09:00,1,Dan;Ana,Billing;Retention,Dan,Ana,2026-11-01 10:00,2026-11-01 11:00,yes,2026-11-12 09:00,Retention offer made,4\nH-112,Where is my invoice?,2026-11-16 10:00,,2,Ana;Ben;Cara,Billing;Billing;Billing,Ana,Cara,2026-11-16 10:30,2026-11-16 11:00,no,,no,3\nH-113,Slow dashboard load,2026-11-01 09:00,2026-11-02 09:00,1,Ben;Ana,Tech;Support,Ben,Ana,2026-11-01 10:00,2026-11-01 11:00,no,,x,5,extra-field\nH-114,Two-factor code not arriving,2026-11-13 09:00,2026-11-12 09:00,1,Cara;Ana,Tech;Support,Cara,Ana,2026-11-13 09:30,2026-11-13 10:00,no,,Carrier issue suspected,4\nH-115,Update my billing email,,,0,Ana,Billing,Ana,Ana,,,no,,,\nH-116,Webhook keeps failing,2026-11-16 09:00,,2,Dan;Ben;Ana,Tech;Tech;Support,Dan,Ana,2026-11-16 08:00,2026-11-16 10:00,no,,Payload sample attached,3\nH-117,How do I change my plan?,2026-11-16 09:00,2026-11-16 10:00,0,Ana,Support,Ana,Ana,2026-11-16 09:30,,no,,,5\nH-118,Refund for duplicate order,2026-11-13 09:00,2026-11-15 09:00,5,Ben;Ana;Ben;Cara;Dan;Ana,Billing;Support;Billing;Tech;Billing;Support,Ben,Ana,2026-11-13 09:30,2026-11-13 10:00,yes,2026-11-16 09:00,,2\nH-119,Transfer count is off,2026-11-14 09:00,2026-11-15 09:00,4,Ana;Ben,Support;Billing,Ana,Ben,2026-11-14 09:30,2026-11-14 10:00,no,,Checked with billing,4\nH-120,Agent list is off,2026-11-14 09:00,2026-11-15 09:00,1,Ana;Ben,Support;Billing,Ben,Ana,2026-11-14 09:30,2026-11-14 10:00,no,,Routed to billing,4\nH-121,Bad counts and scores,2026-11-14 09:00,2026-11-15 09:00,three,Ana;Ben,Support;Billing,Ana,Ben,2026-11-14 09:30,2026-11-14 10:00,maybe,,ok,150\nH-122,Reply came too late,2026-11-15 09:00,2026-11-16 09:00,1,Ana;Ben,Support;Billing,Ana,Ben,2026-11-15 12:00,2026-11-15 10:00,no,,Billing confirmed,4\nH-123,No agent list recorded,2026-11-15 09:00,2026-11-16 09:00,2,,,Ana,Ben,2026-11-15 09:30,2026-11-15 10:00,no,,,4\nH-124,Three groups no bounce,2026-11-13 09:00,2026-11-14 09:00,2,Ana;Ben;Cara,Support;Billing;Tech,Ana,Cara,2026-11-13 09:30,2026-11-13 10:00,no,,Routed via billing to tech,5\nH-125,Exactly two transfers,2026-11-14 09:00,2026-11-15 09:00,2,Ana;Ben;Cara,Support;Support;Billing,Ana,Cara,2026-11-14 09:30,2026-11-14 10:00,no,,Second opinion from billing,5\nH-126,Negative transfer count,2026-11-14 09:00,2026-11-15 09:00,-1,Ana,Support,Ana,Ana,2026-11-14 09:30,,no,,,4\nH-127,Reopened but never handed off,2026-11-13 09:00,2026-11-14 09:00,0,Ana,Support,Ana,Ana,2026-11-13 09:30,,yes,2026-11-15 09:00,,3\nH-128,CSAT on a 100 scale,2026-11-14 09:00,2026-11-15 09:00,1,Ben;Ana,Tech;Support,Ben,Ana,2026-11-14 09:30,2026-11-14 10:00,no,,Solved after escalation,85\nH-129,Low CSAT on a 100 scale,2026-11-14 09:00,2026-11-15 09:00,1,Cara;Ana,Tech;Support,Cara,Ana,2026-11-14 09:30,2026-11-14 10:00,no,,Customer unhappy with wait,30\nH-130,First agent is missing,2026-11-15 09:00,2026-11-16 09:00,1,Ana;Ben,Support;Billing,,Ben,2026-11-15 09:30,2026-11-15 10:00,no,,Handoff done,4\n";
+var inputEl = document.getElementById("input");
+var outEl = document.getElementById("out");
+var formatEl = document.getElementById("opt-format");
+var lastReport = "";
+function readFileInto(el, input) {
+  input.addEventListener("change", function (ev) {
+    var f = ev.target.files && ev.target.files[0];
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () { el.value = String(reader.result || ""); };
+    reader.readAsText(f);
+  });
+}
+readFileInto(inputEl, document.getElementById("file"));
+function runNow() {
+  var options = {
+    maxTransfers: document.getElementById("opt-max").value,
+    reopenDays: document.getElementById("opt-reopen").value,
+    asOf: document.getElementById("opt-asof").value,
+    json: formatEl.value === "json"
+  };
+  try {
+    lastReport = window.runTool(inputEl.value, options);
+    outEl.textContent = lastReport;
+  } catch (e) {
+    lastReport = "ERROR: " + e.message + "\n";
+    outEl.textContent = lastReport;
+  }
+}
+document.getElementById("sample").addEventListener("click", function () {
+  inputEl.value = SAMPLE;
+});
+document.getElementById("run").addEventListener("click", runNow);
+document.getElementById("download").addEventListener("click", function () {
+  var text = lastReport || outEl.textContent;
+  var blob = new Blob([text], { type: "text/plain" });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url;
+  a.download = formatEl.value === "json" ? "support-handoff-report.json" : "support-handoff-report.txt";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+});
+inputEl.value = SAMPLE;
+runNow();
+</script>
+</body>
+</html>
