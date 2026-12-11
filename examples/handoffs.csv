@@ -1,0 +1,32 @@
+id,subject,created_at,resolved_at,transfer_count,agents,groups,first_agent,last_agent,first_reply_at,first_transfer_at,reopened,reopened_at,handoff_note,csat
+H-101,Refund not received,2026-11-13 09:00,2026-11-16 09:00,3,Ana;Ben;Cara;Dan,Billing;Billing;Tech;Billing,Ana,Dan,2026-11-13 10:00,2026-11-13 12:00,no,,Customer verified refund pending,4
+H-102,Invoice is wrong,2026-11-14 08:00,2026-11-15 10:00,1,Ben;Ana,Billing;Billing,Ben,Ana,2026-11-14 09:00,2026-11-14 11:00,no,,Escalated to billing lead,5
+H-103,Order never arrived,2026-11-12 09:00,2026-11-14 09:00,2,Ana;Ben;Ana,Shipping;Support;Shipping,Ana,Ana,2026-11-12 10:00,2026-11-12 12:00,yes,2026-11-15 09:00,,2
+H-104,App crashes on login,2026-11-11 10:00,2026-11-16 12:00,4,Cara;Dan;Ana;Ben;Cara,Tech;Tech;Billing;Support;Tech,Cara,Cara,2026-11-11 11:00,2026-11-11 13:00,no,,Crash logs attached,3
+H-105,Data export is broken,2026-11-16 09:00,,1,Dan;Ana,Tech;Billing,Dan,Ana,,2026-11-16 10:00,no,,Needs data team review,
+H-106,Password reset link expired,2026-11-12 09:00,2026-11-13 09:00,0,Ana,Support,Ana,Ana,2026-11-12 09:30,,no,,,5
+H-107,Feature request for reports,not-a-date,,1,Ben;Ana,Product;Support,Ben,Ana,,,no,,,4
+H-108,Charge is duplicated,2026-12-01 09:00,,0,Cara,Billing,Cara,Cara,,,no,,,
+H-101,Refund not received,2026-11-16 09:00,2026-11-16 10:00,0,Ana,Billing,Ana,Ana,2026-11-16 09:30,,no,,,5
+H-109,Delivery address wrong,2026-11-15 09:00,2026-11-16 12:00,2,Ana;Ben;Cara,Shipping;Shipping;Tech,Ana,Cara,2026-11-15 11:00,2026-11-15 12:00,no,,,4
+H-110,API returns 500 errors,2026-11-16 09:00,,3,Ben;Cara;Dan;Ana,Tech;Tech;Tech;Billing,Ben,Ana,2026-11-16 09:30,2026-11-16 10:00,no,,Escalated to on-call,1
+H-111,Cancel my subscription,2026-11-01 09:00,2026-11-02 09:00,1,Dan;Ana,Billing;Retention,Dan,Ana,2026-11-01 10:00,2026-11-01 11:00,yes,2026-11-12 09:00,Retention offer made,4
+H-112,Where is my invoice?,2026-11-16 10:00,,2,Ana;Ben;Cara,Billing;Billing;Billing,Ana,Cara,2026-11-16 10:30,2026-11-16 11:00,no,,no,3
+H-113,Slow dashboard load,2026-11-01 09:00,2026-11-02 09:00,1,Ben;Ana,Tech;Support,Ben,Ana,2026-11-01 10:00,2026-11-01 11:00,no,,x,5,extra-field
+H-114,Two-factor code not arriving,2026-11-13 09:00,2026-11-12 09:00,1,Cara;Ana,Tech;Support,Cara,Ana,2026-11-13 09:30,2026-11-13 10:00,no,,Carrier issue suspected,4
+H-115,Update my billing email,,,0,Ana,Billing,Ana,Ana,,,no,,,
+H-116,Webhook keeps failing,2026-11-16 09:00,,2,Dan;Ben;Ana,Tech;Tech;Support,Dan,Ana,2026-11-16 08:00,2026-11-16 10:00,no,,Payload sample attached,3
+H-117,How do I change my plan?,2026-11-16 09:00,2026-11-16 10:00,0,Ana,Support,Ana,Ana,2026-11-16 09:30,,no,,,5
+H-118,Refund for duplicate order,2026-11-13 09:00,2026-11-15 09:00,5,Ben;Ana;Ben;Cara;Dan;Ana,Billing;Support;Billing;Tech;Billing;Support,Ben,Ana,2026-11-13 09:30,2026-11-13 10:00,yes,2026-11-16 09:00,,2
+H-119,Transfer count is off,2026-11-14 09:00,2026-11-15 09:00,4,Ana;Ben,Support;Billing,Ana,Ben,2026-11-14 09:30,2026-11-14 10:00,no,,Checked with billing,4
+H-120,Agent list is off,2026-11-14 09:00,2026-11-15 09:00,1,Ana;Ben,Support;Billing,Ben,Ana,2026-11-14 09:30,2026-11-14 10:00,no,,Routed to billing,4
+H-121,Bad counts and scores,2026-11-14 09:00,2026-11-15 09:00,three,Ana;Ben,Support;Billing,Ana,Ben,2026-11-14 09:30,2026-11-14 10:00,maybe,,ok,150
+H-122,Reply came too late,2026-11-15 09:00,2026-11-16 09:00,1,Ana;Ben,Support;Billing,Ana,Ben,2026-11-15 12:00,2026-11-15 10:00,no,,Billing confirmed,4
+H-123,No agent list recorded,2026-11-15 09:00,2026-11-16 09:00,2,,,Ana,Ben,2026-11-15 09:30,2026-11-15 10:00,no,,,4
+H-124,Three groups no bounce,2026-11-13 09:00,2026-11-14 09:00,2,Ana;Ben;Cara,Support;Billing;Tech,Ana,Cara,2026-11-13 09:30,2026-11-13 10:00,no,,Routed via billing to tech,5
+H-125,Exactly two transfers,2026-11-14 09:00,2026-11-15 09:00,2,Ana;Ben;Cara,Support;Support;Billing,Ana,Cara,2026-11-14 09:30,2026-11-14 10:00,no,,Second opinion from billing,5
+H-126,Negative transfer count,2026-11-14 09:00,2026-11-15 09:00,-1,Ana,Support,Ana,Ana,2026-11-14 09:30,,no,,,4
+H-127,Reopened but never handed off,2026-11-13 09:00,2026-11-14 09:00,0,Ana,Support,Ana,Ana,2026-11-13 09:30,,yes,2026-11-15 09:00,,3
+H-128,CSAT on a 100 scale,2026-11-14 09:00,2026-11-15 09:00,1,Ben;Ana,Tech;Support,Ben,Ana,2026-11-14 09:30,2026-11-14 10:00,no,,Solved after escalation,85
+H-129,Low CSAT on a 100 scale,2026-11-14 09:00,2026-11-15 09:00,1,Cara;Ana,Tech;Support,Cara,Ana,2026-11-14 09:30,2026-11-14 10:00,no,,Customer unhappy with wait,30
+H-130,First agent is missing,2026-11-15 09:00,2026-11-16 09:00,1,Ana;Ben,Support;Billing,,Ben,2026-11-15 09:30,2026-11-15 10:00,no,,Handoff done,4

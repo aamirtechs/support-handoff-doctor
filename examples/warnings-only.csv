@@ -1,0 +1,3 @@
+id,subject,created_at,resolved_at,transfer_count,agents,groups,first_agent,last_agent,first_reply_at,first_transfer_at,reopened,reopened_at,handoff_note,csat
+W-301,Invoice question,2026-11-14 09:00,2026-11-15 09:00,1,Ana;Ben,Support;Billing,Ana,Ben,2026-11-14 09:30,2026-11-14 10:00,no,,,5
+W-302,Order arrived late,2026-11-14 09:00,2026-11-15 09:00,2,Ben;Cara;Ana,Support;Billing;Tech,Ben,Ana,2026-11-14 09:30,2026-11-14 10:00,no,,Routed on,2

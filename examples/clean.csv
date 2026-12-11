@@ -1,0 +1,4 @@
+id,subject,created_at,resolved_at,transfer_count,agents,groups,first_agent,last_agent,first_reply_at,first_transfer_at,reopened,reopened_at,handoff_note,csat
+C-201,Refund processed,2026-11-16 09:00,2026-11-16 10:00,1,Ana;Ben,Support;Billing,Ana,Ben,2026-11-16 09:15,2026-11-16 09:30,no,,Routed to billing,5
+C-202,Delivery date question,2026-11-16 10:00,2026-11-16 11:00,0,Ben,Support,Ben,Ben,2026-11-16 10:10,,no,,,4
+C-203,Plan upgrade confirmed,2026-11-16 11:00,,2,Cara;Ana;Ben,Tech;Tech;Support,Cara,Ben,2026-11-16 11:10,2026-11-16 11:20,no,,Tech could not fix sent to support,5
